@@ -22,6 +22,10 @@ public class MovimentacaoEstoque {
 
     public static final String ENTRADA = "ENTRADA";
     public static final String BAIXA_INTERNA = "BAIXA_INTERNA";
+    /** Saida causada por uma venda do PDV. */
+    public static final String VENDA = "VENDA";
+    /** Devolucao ao estoque causada pelo cancelamento de uma venda. */
+    public static final String ESTORNO_VENDA = "ESTORNO_VENDA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
