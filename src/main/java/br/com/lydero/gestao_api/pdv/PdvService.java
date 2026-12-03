@@ -294,8 +294,13 @@ public class PdvService {
         long numero = vendaRepository.ultimoNumero(quem.empresaId()) + 1;
         List<Object[]> baixas = new ArrayList<>(); // {produto, quantidade, anterior, posterior}
         for (Map.Entry<Long, BigDecimal> e : baixa.entrySet()) {
-            Produto p = produtoRepository.buscarParaAtualizar(e.getKey(), quem.empresaId())
-                    .orElseThrow(() -> erro(HttpStatus.NOT_FOUND, "Item nao encontrado"));
+            // o produto ja foi carregado acima: trava a linha e le a quantidade ATUAL do banco
+            Produto p = produtos.get(e.getKey());
+            if (p == null) {
+                throw erro(HttpStatus.NOT_FOUND, "Item nao encontrado");
+            }
+            p.setQuantidade(produtoRepository.travarQuantidade(e.getKey(), quem.empresaId())
+                    .orElseThrow(() -> erro(HttpStatus.NOT_FOUND, "Item nao encontrado")));
             BigDecimal anterior = p.getQuantidade();
             if (anterior.compareTo(e.getValue()) < 0) {
                 throw erro(HttpStatus.CONFLICT, "Estoque insuficiente de " + p.getNome() + ". Disponivel: "

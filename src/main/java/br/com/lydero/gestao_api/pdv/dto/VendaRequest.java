@@ -9,10 +9,10 @@ import java.util.List;
 
 public record VendaRequest(
         Long clienteId,
-        @NotEmpty(message = "Adicione pelo menos um item") @Valid List<ItemVendaRequest> itens,
+        @NotEmpty(message = "Adicione pelo menos um item") List<@Valid ItemVendaRequest> itens,
         /** VALOR (R$) ou PERCENTUAL; vale para a venda inteira, depois dos descontos dos itens. */
         String descontoTipo,
         @DecimalMin(value = "0", message = "O desconto nao pode ser negativo") BigDecimal descontoValor,
-        @Valid List<PagamentoRequest> pagamentos,
+        List<@Valid PagamentoRequest> pagamentos,
         @Size(max = 255, message = "Observacao com no maximo 255 caracteres") String observacao) {
 }

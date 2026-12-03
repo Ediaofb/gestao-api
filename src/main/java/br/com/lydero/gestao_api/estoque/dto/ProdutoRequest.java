@@ -26,5 +26,5 @@ public record ProdutoRequest(
         @Size(max = 30, message = "Tamanho com no maximo 30 caracteres") String tamanho,
         @Size(max = 30, message = "Cor com no maximo 30 caracteres") String cor,
         @Size(max = 1000, message = "Observacoes com no maximo 1000 caracteres") String observacoes,
-        @Valid List<KitItemRequest> itens) {
+        List<@Valid KitItemRequest> itens) {
 }
