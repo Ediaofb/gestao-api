@@ -1,5 +1,7 @@
 package br.com.lydero.gestao_api.pdv;
 
+import br.com.lydero.gestao_api.financeiro.FinanceiroService;
+import br.com.lydero.gestao_api.financeiro.PagamentoVenda;
 import br.com.lydero.gestao_api.auditoria.AuditoriaService;
 import br.com.lydero.gestao_api.cliente.Cliente;
 import br.com.lydero.gestao_api.cliente.ClienteRepository;
@@ -76,6 +78,7 @@ public class PdvService {
     private final UsuarioRepository usuarioRepository;
     private final EstoqueService estoqueService;
     private final AuditoriaService auditoria;
+    private final FinanceiroService financeiroService;
     private final ZoneId fuso;
 
     public PdvService(VendaRepository vendaRepository,
@@ -89,6 +92,7 @@ public class PdvService {
                       UsuarioRepository usuarioRepository,
                       EstoqueService estoqueService,
                       AuditoriaService auditoria,
+                      FinanceiroService financeiroService,
                       @Value("${app.timezone:America/Sao_Paulo}") String fuso) {
         this.vendaRepository = vendaRepository;
         this.itemRepository = itemRepository;
@@ -101,6 +105,7 @@ public class PdvService {
         this.usuarioRepository = usuarioRepository;
         this.estoqueService = estoqueService;
         this.auditoria = auditoria;
+        this.financeiroService = financeiroService;
         this.fuso = ZoneId.of(fuso);
     }
 
@@ -332,6 +337,7 @@ public class PdvService {
 
         // pagamentos gravados: o troco sai do dinheiro (o valor gravado e o que de fato entrou na venda)
         BigDecimal trocoRestante = troco;
+        List<PagamentoVenda> paraFinanceiro = new ArrayList<>();
         for (PagamentoRequest pr : pedidos) {
             String forma = pr.forma().trim().toUpperCase(Locale.ROOT);
             BigDecimal valor = pr.valor().setScale(2, RoundingMode.HALF_UP);
@@ -347,6 +353,7 @@ public class PdvService {
                 vp.setValor(valor);
                 vp.setAReceber("FIADO".equals(forma));
                 pagamentoRepository.save(vp);
+                paraFinanceiro.add(new PagamentoVenda(forma, valor));
             }
         }
 
@@ -360,6 +367,13 @@ public class PdvService {
             registrarMovimento(quem, p, MovimentacaoEstoque.VENDA, (BigDecimal) b[1], (BigDecimal) b[2],
                     (BigDecimal) b[3], "VENDA", "Venda n. " + numero);
         }
+
+        LocalDate hojeLocal = LocalDate.now(fuso);
+        if (req.vencimentoFiado() != null && req.vencimentoFiado().isBefore(hojeLocal)) {
+            throw erro(HttpStatus.BAD_REQUEST, "O vencimento do fiado nao pode ser antes de hoje");
+        }
+        financeiroService.registrarVenda(quem, venda.getId(), numero, venda.getClienteId(), paraFinanceiro,
+                req.vencimentoFiado());
 
         auditoria.registrar(quem, "CRIAR", MODULO_LOG, ENTIDADE_LOG, venda.getId(),
                 "Venda n. " + numero + " - total R$ " + total.toPlainString());
@@ -375,6 +389,7 @@ public class PdvService {
         if (!Venda.CONCLUIDA.equals(venda.getStatus())) {
             throw erro(HttpStatus.CONFLICT, "Esta venda ja foi cancelada");
         }
+        financeiroService.cancelarVenda(quem, venda.getId());
         Map<Long, BigDecimal> devolver = new TreeMap<>();
         for (VendaBaixaEstoque b : baixaRepository.findByVendaId(venda.getId())) {
             devolver.merge(b.getProdutoId(), b.getQuantidade(), BigDecimal::add);
