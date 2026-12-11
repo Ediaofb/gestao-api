@@ -39,6 +39,10 @@ public class Venda {
     @Column(name = "usuario_id")
     private Long usuarioId;
 
+    /** Turno de caixa em que a venda foi feita (null nas vendas anteriores ao controle de caixa). */
+    @Column(name = "turno_id")
+    private Long turnoId;
+
     @Column(nullable = false, length = 12)
     private String status = CONCLUIDA;
 

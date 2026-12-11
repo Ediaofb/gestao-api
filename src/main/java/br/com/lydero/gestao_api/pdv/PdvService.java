@@ -1,5 +1,6 @@
 package br.com.lydero.gestao_api.pdv;
 
+import br.com.lydero.gestao_api.caixa.CaixaService;
 import br.com.lydero.gestao_api.financeiro.FinanceiroService;
 import br.com.lydero.gestao_api.financeiro.PagamentoVenda;
 import br.com.lydero.gestao_api.auditoria.AuditoriaService;
@@ -79,6 +80,7 @@ public class PdvService {
     private final EstoqueService estoqueService;
     private final AuditoriaService auditoria;
     private final FinanceiroService financeiroService;
+    private final CaixaService caixaService;
     private final ZoneId fuso;
 
     public PdvService(VendaRepository vendaRepository,
@@ -93,6 +95,7 @@ public class PdvService {
                       EstoqueService estoqueService,
                       AuditoriaService auditoria,
                       FinanceiroService financeiroService,
+                      CaixaService caixaService,
                       @Value("${app.timezone:America/Sao_Paulo}") String fuso) {
         this.vendaRepository = vendaRepository;
         this.itemRepository = itemRepository;
@@ -106,6 +109,7 @@ public class PdvService {
         this.estoqueService = estoqueService;
         this.auditoria = auditoria;
         this.financeiroService = financeiroService;
+        this.caixaService = caixaService;
         this.fuso = ZoneId.of(fuso);
     }
 
@@ -173,6 +177,8 @@ public class PdvService {
         if (req.itens().size() > MAX_ITENS) {
             throw erro(HttpStatus.BAD_REQUEST, "Uma venda pode ter no maximo " + MAX_ITENS + " itens");
         }
+        // Sem caixa aberto nao ha venda (o caixa fica travado ate o fim da venda)
+        Long turnoId = caixaService.abertoParaVender(quem);
         // Uma venda por vez na empresa: numeracao sem repeticao e ordem fixa de travas no estoque.
         vendaRepository.travarEmpresa(quem.empresaId())
                 .orElseThrow(() -> erro(HttpStatus.NOT_FOUND, "Empresa nao encontrada"));
@@ -321,6 +327,7 @@ public class PdvService {
         venda.setNumero(numero);
         venda.setClienteId(cliente == null ? null : cliente.getId());
         venda.setUsuarioId(quem.id());
+        venda.setTurnoId(turnoId);
         venda.setStatus(Venda.CONCLUIDA);
         venda.setSubtotal(subtotal);
         venda.setDesconto(descontoVenda);
@@ -389,6 +396,7 @@ public class PdvService {
         if (!Venda.CONCLUIDA.equals(venda.getStatus())) {
             throw erro(HttpStatus.CONFLICT, "Esta venda ja foi cancelada");
         }
+        caixaService.validarCancelamento(quem, venda.getTurnoId());
         financeiroService.cancelarVenda(quem, venda.getId());
         Map<Long, BigDecimal> devolver = new TreeMap<>();
         for (VendaBaixaEstoque b : baixaRepository.findByVendaId(venda.getId())) {

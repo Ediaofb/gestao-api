@@ -52,6 +52,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class FinanceiroService {
 
     private static final String MODULO_LOG = "FINANCEIRO";
+    private static final String FORMA_SANGRIA = "SANGRIA";
+    private static final String FORMA_SUPRIMENTO = "SUPRIMENTO";
     private static final int DIAS_QUITADOS_VISIVEIS = 180;
     private static final int MAX_MOVIMENTOS = 1000;
     private static final int MAX_REPETICOES = 60;
@@ -295,6 +297,9 @@ public class FinanceiroService {
         if (m.getVendaId() != null) {
             throw erro(HttpStatus.CONFLICT, "Movimentacao de venda: para desfazer, cancele a venda no PDV");
         }
+        if (FORMA_SANGRIA.equals(m.getForma()) || FORMA_SUPRIMENTO.equals(m.getForma())) {
+            throw erro(HttpStatus.CONFLICT, "Sangria e suprimento sao do caixa do PDV e nao podem ser estornados aqui");
+        }
         if (m.getLancamentoId() != null) {
             Lancamento l = lancamentoRepository.buscarParaAtualizar(m.getLancamentoId(), quem.empresaId())
                     .orElseThrow(() -> erro(HttpStatus.NOT_FOUND, "Lancamento nao encontrado"));
@@ -453,6 +458,17 @@ public class FinanceiroService {
             l.setCriadoPor(quem.id());
             lancamentoRepository.save(l);
         }
+    }
+
+    /** Sangria (saida) ou suprimento (entrada) do caixa do PDV, na conta padrao. Nao se estorna pelo Financeiro. */
+    @Transactional
+    public void registrarMovimentoDeCaixa(UsuarioLogado quem, boolean sangria, BigDecimal valor, String descricao) {
+        ContaFinanceira conta = contaPadrao(quem.empresaId());
+        MovimentoFinanceiro m = novoMovimento(quem, conta,
+                sangria ? MovimentoFinanceiro.SAIDA : MovimentoFinanceiro.ENTRADA, valor, hoje(),
+                descricao.length() > 150 ? descricao.substring(0, 150) : descricao,
+                sangria ? FORMA_SANGRIA : FORMA_SUPRIMENTO);
+        movimentoRepository.save(m);
     }
 
     /** Chamado pelo PDV ao cancelar uma venda: estorna as entradas e cancela o fiado (se nada foi recebido dele). */
